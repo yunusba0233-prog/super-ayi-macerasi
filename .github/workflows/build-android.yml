@@ -12,12 +12,19 @@ jobs:
       - name: Depoyu indir
         uses: actions/checkout@v4
 
-      - name: Zip paketini ac
+      - name: Zip paketini ac ve paket adini guncelle
         run: |
           ZIP_FILE=$(ls super_ayi_yayin_paketi*.zip | head -n 1)
           echo "Acilan dosya: $ZIP_FILE"
           unzip -o "$ZIP_FILE" -d pkg_work
           cp -r pkg_work/package.json pkg_work/capacitor.config.json pkg_work/www .
+          python3 - << 'PY'
+          import json
+          p = 'capacitor.config.json'
+          d = json.load(open(p, encoding='utf-8'))
+          d['appId'] = 'com.superayi.oyunu3d'
+          json.dump(d, open(p, 'w', encoding='utf-8'), indent=2)
+          PY
 
       - name: Node.js 20 kur
         uses: actions/setup-node@v4
@@ -55,6 +62,7 @@ jobs:
                   t = open(gf, encoding='utf-8').read()
                   t = re.sub(r'(minSdkVersion\s*=\s*)\d+', r'\g<1>24', t)
                   t = re.sub(r'(minSdkVersion\s+)\d+', r'\g<1>24', t)
+                  t = re.sub(r'com\.superayi\.macerasi3d', 'com.superayi.oyunu3d', t)
                   open(gf, 'w', encoding='utf-8').write(t)
           PY
 
