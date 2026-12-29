@@ -15,7 +15,6 @@ jobs:
       - name: Zip paketini ac ve paket adini guncelle
         run: |
           ZIP_FILE=$(ls super_ayi_yayin_paketi*.zip | head -n 1)
-          echo "Acilan dosya: $ZIP_FILE"
           unzip -o "$ZIP_FILE" -d pkg_work
           cp -r pkg_work/package.json pkg_work/capacitor.config.json pkg_work/www .
           python3 - << 'PY'
@@ -37,6 +36,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Android SDK 36 kur
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
       - name: Three.js dosyasini cevrimdisi paketle
         run: |
           curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/three.min.js
@@ -45,7 +49,7 @@ jobs:
       - name: Paketleri kur
         run: npm install
 
-      - name: Android projesini hazirla (yatay kilit + minSdk 24)
+      - name: Android projesini hazirla (API 36 + minSdk 24 + v2)
         run: |
           npx cap add android
           npx cap sync android
@@ -62,20 +66,36 @@ jobs:
                   t = open(gf, encoding='utf-8').read()
                   t = re.sub(r'(minSdkVersion\s*=\s*)\d+', r'\g<1>24', t)
                   t = re.sub(r'(minSdkVersion\s+)\d+', r'\g<1>24', t)
+                  t = re.sub(r'(compileSdkVersion\s*=\s*)\d+', r'\g<1>36', t)
+                  t = re.sub(r'(compileSdkVersion\s+)\d+', r'\g<1>36', t)
+                  t = re.sub(r'(compileSdk\s*=\s*)\d+', r'\g<1>36', t)
+                  t = re.sub(r'(compileSdk\s+)\d+', r'\g<1>36', t)
+                  t = re.sub(r'(targetSdkVersion\s*=\s*)\d+', r'\g<1>36', t)
+                  t = re.sub(r'(targetSdkVersion\s+)\d+', r'\g<1>36', t)
+                  t = re.sub(r'(targetSdk\s*=\s*)\d+', r'\g<1>36', t)
+                  t = re.sub(r'(targetSdk\s+)\d+', r'\g<1>36', t)
+                  t = re.sub(r'(versionCode\s+)\d+', r'\g<1>2', t)
+                  t = re.sub(r'(versionName\s+)"[^"]*"', r'\g<1>"1.1"', t)
                   t = re.sub(r'com\.superayi\.macerasi3d', 'com.superayi.oyunu3d', t)
                   open(gf, 'w', encoding='utf-8').write(t)
           PY
 
-      - name: Imza anahtari olustur ve Gradle'a ekle
+      - name: Imza anahtarini kullan ve Gradle'a ekle
         run: |
           mkdir -p android/app/signing
-          keytool -genkeypair -v \
-            -keystore android/app/signing/super-ayi-upload.jks \
-            -storetype PKCS12 \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -alias superayi \
-            -storepass SuperAyi2026 -keypass SuperAyi2026 \
-            -dname "CN=Super Ayi Macerasi, O=SuperAyi, C=TR"
+          if [ -f super-ayi-upload.jks ]; then
+            echo "Mevcut imza anahtari kullaniliyor!"
+            cp super-ayi-upload.jks android/app/signing/super-ayi-upload.jks
+          else
+            echo "UYARI: super-ayi-upload.jks bulunamadi, yeni olusturuluyor."
+            keytool -genkeypair -v \
+              -keystore android/app/signing/super-ayi-upload.jks \
+              -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias superayi \
+              -storepass SuperAyi2026 -keypass SuperAyi2026 \
+              -dname "CN=Super Ayi Macerasi, O=SuperAyi, C=TR"
+          fi
           python3 - << 'PY'
           p = 'android/app/build.gradle'
           s = open(p, encoding='utf-8').read()
@@ -115,9 +135,3 @@ jobs:
         with:
           name: super-ayi-macerasi-3d-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Imza anahtari yedegi yukle
-        uses: actions/upload-artifact@v4
-        with:
-          name: super-ayi-keystore-yedek
-          path: android/app/signing/super-ayi-upload.jks
