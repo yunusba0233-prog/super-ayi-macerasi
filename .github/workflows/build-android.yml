@@ -38,16 +38,24 @@ jobs:
       - name: Paketleri kur
         run: npm install
 
-      - name: Android projesini hazirla ve yatay kilitle
+      - name: Android projesini hazirla (yatay kilit + minSdk 24)
         run: |
           npx cap add android
           npx cap sync android
           python3 - << 'PY'
+          import os, re
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p, encoding='utf-8').read()
           if 'screenOrientation' not in s:
               s = s.replace('<activity', '<activity android:screenOrientation="sensorLandscape"', 1)
           open(p, 'w', encoding='utf-8').write(s)
+
+          for gf in ['android/variables.gradle', 'android/app/build.gradle']:
+              if os.path.exists(gf):
+                  t = open(gf, encoding='utf-8').read()
+                  t = re.sub(r'(minSdkVersion\s*=\s*)\d+', r'\g<1>24', t)
+                  t = re.sub(r'(minSdkVersion\s+)\d+', r'\g<1>24', t)
+                  open(gf, 'w', encoding='utf-8').write(t)
           PY
 
       - name: Imza anahtari olustur ve Gradle'a ekle
