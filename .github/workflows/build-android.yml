@@ -44,14 +44,13 @@ jobs:
       - name: Paketleri kur
         run: npm install
 
-      - name: Android projesini hazirla (Yatay ekran + AdMob + Surum 5 / 1.4)
+      - name: Android projesini hazirla (Yatay ekran + AdMob + Surum 6 / 1.5)
         run: |
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
           python3 - << 'PY'
           import re
 
-          # 1) AndroidManifest.xml: Yatay ekran + AdMob APPLICATION_ID
           mpath = 'android/app/src/main/AndroidManifest.xml'
           ms = open(mpath, encoding='utf-8').read()
           if 'screenOrientation' not in ms:
@@ -63,7 +62,6 @@ jobs:
               ms = ms.replace('</application>', f'    {admob_meta}\n    </application>', 1)
           open(mpath, 'w', encoding='utf-8').write(ms)
 
-          # 2) variables.gradle: minSdk 24, compileSdk/targetSdk 36
           vpath = 'android/variables.gradle'
           vs = open(vpath, encoding='utf-8').read()
           vs = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', vs)
@@ -71,12 +69,11 @@ jobs:
           vs = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', vs)
           open(vpath, 'w', encoding='utf-8').write(vs)
 
-          # 3) app/build.gradle: Paket adi + versionCode 5 + versionName 1.4 + kalici imza
           gpath = 'android/app/build.gradle'
           gs = open(gpath, encoding='utf-8').read()
           gs = re.sub(r'applicationId\s+["\'][^"\']+["\']', 'applicationId "com.superayi.oyunu3d"', gs)
-          gs = re.sub(r'versionCode\s+\d+', 'versionCode 5', gs)
-          gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.4"', gs)
+          gs = re.sub(r'versionCode\s+\d+', 'versionCode 6', gs)
+          gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.5"', gs)
           if 'super-ayi-upload.jks' not in gs:
               sign_cfg = '''
           signingConfigs {
@@ -96,6 +93,7 @@ jobs:
                   count=1
               )
           open(gpath, 'w', encoding='utf-8').write(gs)
+          print('UPDATED BUILD.GRADLE:', re.findall(r'version(?:Code|Name)[^\n]*', gs))
           PY
 
       - name: Debug APK derle
