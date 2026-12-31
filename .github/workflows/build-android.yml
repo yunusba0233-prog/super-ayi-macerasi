@@ -15,6 +15,7 @@ jobs:
       - name: Paketi ac (super_ayi_yayin_paketi.zip varsa)
         run: |
           if [ -f "super_ayi_yayin_paketi.zip" ]; then
+            rm -rf _pkg_tmp
             unzip -o super_ayi_yayin_paketi.zip -d _pkg_tmp
             cp -rf _pkg_tmp/* .
             rm -rf _pkg_tmp
@@ -38,8 +39,11 @@ jobs:
 
       - name: Three.js cevrimdisi paketle
         run: |
-          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/three.min.js
-          sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js|./three.min.js|g' www/index.html
+          mkdir -p www
+          curl -fsSL --retry 3 --retry-delay 2 https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/three.min.js
+          if [ -f "www/index.html" ]; then
+            sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js|./three.min.js|g' www/index.html
+          fi
 
       - name: Paketleri kur
         run: npm install
