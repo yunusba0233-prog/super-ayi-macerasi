@@ -12,14 +12,19 @@ jobs:
       - name: Depoyu indir
         uses: actions/checkout@v4
 
-      - name: Paketi ac (super_ayi_yayin_paketi.zip varsa)
+      - name: Paketi ac (en guncel super_ayi_yayin_paketi*.zip)
         run: |
-          if [ -f "super_ayi_yayin_paketi.zip" ]; then
-            rm -rf _pkg_tmp
-            unzip -o super_ayi_yayin_paketi.zip -d _pkg_tmp
-            cp -rf _pkg_tmp/* .
-            rm -rf _pkg_tmp
+          ls -lh
+          ZIPFILE=$(ls -t super_ayi_yayin_paketi*.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIPFILE" ]; then
+            echo "HATA: Depoda super_ayi_yayin_paketi*.zip bulunamadi!"
+            exit 1
           fi
+          echo "ACILAN PAKET: $ZIPFILE"
+          rm -rf _pkg_tmp
+          unzip -o "$ZIPFILE" -d _pkg_tmp
+          cp -rf _pkg_tmp/* .
+          rm -rf _pkg_tmp
 
       - name: Node.js 20 kur
         uses: actions/setup-node@v4
