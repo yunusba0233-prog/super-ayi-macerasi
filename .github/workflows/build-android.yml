@@ -112,6 +112,28 @@ jobs:
         run: |
           ./gradlew bundleRelease
 
+      - name: Release AAB imzala (super-ayi-upload.jks)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ ! -f "super-ayi-upload.jks" ]; then
+            echo "HATA: super-ayi-upload.jks depo kokunde bulunamadi!"
+            exit 1
+          fi
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "HATA: KEYSTORE_PASSWORD, KEY_ALIAS veya KEY_PASSWORD GitHub Secret olarak tanimli degil!"
+            exit 1
+          fi
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore super-ayi-upload.jks \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            android/app/build/outputs/bundle/release/app-release.aab \
+            "$KEY_ALIAS"
+          jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab
+
       - name: APK dosyasini indirilebilir olarak yukle
         uses: actions/upload-artifact@v4
         with:
