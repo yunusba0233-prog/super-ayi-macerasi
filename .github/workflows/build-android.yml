@@ -1,4 +1,4 @@
-name: Imzali AAB ve APK dosyalarini olustur
+name: Build Signed AAB and APK
 
 on:
   push:
@@ -8,121 +8,125 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Depoyu indir
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Paketi ac (en guncel super_ayi_yayin_paketi*.zip)
+      - name: Unpack latest super_ayi_yayin_paketi zip
         run: |
           ls -lh
           ZIPFILE=$(ls -t super_ayi_yayin_paketi*.zip 2>/dev/null | head -n 1)
           if [ -z "$ZIPFILE" ]; then
-            echo "HATA: Depoda super_ayi_yayin_paketi*.zip bulunamadi!"
+            echo "ERROR: No super_ayi_yayin_paketi*.zip found in repo!"
             exit 1
           fi
-          echo "ACILAN PAKET: $ZIPFILE"
+          echo "UNPACKING: $ZIPFILE"
           rm -rf _pkg_tmp
           unzip -o "$ZIPFILE" -d _pkg_tmp
           cp -rf _pkg_tmp/* .
           rm -rf _pkg_tmp
+          mkdir -p www
+          if [ ! -f "www/index.html" ] && [ -f "super_ayi_3d_real.html" ]; then
+            cp -f super_ayi_3d_real.html www/index.html
+          fi
+          ls -lh www/
 
-      - name: Node.js 20 kur
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
 
-      - name: Java 17 kur
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: 'temurin'
+          java-version: '21'
 
-      - name: Android SDK API 36 kur
+      - name: Install dependencies and sync Capacitor
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" || true
-
-      - name: Three.js cevrimdisi paketle
-        run: |
-          mkdir -p www
-          curl -fsSL --retry 3 --retry-delay 2 https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/three.min.js
-          if [ -f "www/index.html" ]; then
-            sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js|./three.min.js|g' www/index.html
+          npm install
+          if [ ! -d "android" ]; then
+            npx cap add android
           fi
-
-      - name: Paketleri kur
-        run: npm install
-
-      - name: Android projesini hazirla (Yatay ekran + AdMob + Surum 9 / 1.8)
-        run: |
-          if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
-          python3 - << 'PY'
+
+      - name: Configure SDK, version, orientation, AdMob and signing
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
           import re
 
-          mpath = 'android/app/src/main/AndroidManifest.xml'
-          ms = open(mpath, encoding='utf-8').read()
-          if 'screenOrientation' not in ms:
-              ms = ms.replace('<activity', '<activity android:screenOrientation="sensorLandscape"', 1)
+          # 1. variables.gradle (minSdk 24 / targetSdk 36 / compileSdk 36)
+          vg = Path('android/variables.gradle')
+          if vg.exists():
+              t = vg.read_text(encoding='utf-8')
+              t = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', t)
+              t = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', t)
+              t = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', t)
+              vg.write_text(t, encoding='utf-8')
+
+          # 2. AndroidManifest.xml (sensorLandscape + AdMob APPLICATION_ID)
+          mf = Path('android/app/src/main/AndroidManifest.xml')
+          t = mf.read_text(encoding='utf-8')
+          if 'android:screenOrientation=' in t:
+              t = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', t)
           else:
-              ms = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', ms)
-          admob_meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-7112067566337528~4461156898"/>'
-          if 'com.google.android.gms.ads.APPLICATION_ID' not in ms:
-              ms = ms.replace('</application>', f'    {admob_meta}\n    </application>', 1)
-          open(mpath, 'w', encoding='utf-8').write(ms)
+              t = t.replace('<activity', '<activity\n            android:screenOrientation="sensorLandscape"', 1)
+          admob_meta = '<meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="ca-app-pub-7112067566337528~4461156898" />'
+          if 'com.google.android.gms.ads.APPLICATION_ID' not in t:
+              t = t.replace('</application>', f'        {admob_meta}\n    </application>', 1)
+          mf.write_text(t, encoding='utf-8')
 
-          vpath = 'android/variables.gradle'
-          vs = open(vpath, encoding='utf-8').read()
-          vs = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', vs)
-          vs = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', vs)
-          vs = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', vs)
-          open(vpath, 'w', encoding='utf-8').write(vs)
-
-          gpath = 'android/app/build.gradle'
-          gs = open(gpath, encoding='utf-8').read()
-          gs = re.sub(r'applicationId\s+["\'][^"\']+["\']', 'applicationId "com.superayi.oyunu3d"', gs)
-          gs = re.sub(r'versionCode\s+\d+', 'versionCode 9', gs)
-          gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.8"', gs)
-          if 'super-ayi-upload.jks' not in gs:
-              sign_cfg = '''
+          # 3. android/app/build.gradle (applicationId, versionCode, versionName, signing)
+          bg = Path('android/app/build.gradle')
+          t = bg.read_text(encoding='utf-8')
+          t = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.superayi.oyunu3d"', t)
+          t = re.sub(r'versionCode\s+\d+', 'versionCode 11', t)
+          t = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.9"', t)
+          signing_block = '''
           signingConfigs {
               release {
                   storeFile file("../../super-ayi-upload.jks")
-                  storePassword "SuperAyi2026"
-                  keyAlias "superayi"
-                  keyPassword "SuperAyi2026"
+                  storePassword System.getenv("KEYSTORE_PASSWORD")
+                  keyAlias System.getenv("KEY_ALIAS")
+                  keyPassword System.getenv("KEY_PASSWORD")
               }
           }
           '''
-              gs = gs.replace('buildTypes {', sign_cfg + '\n    buildTypes {', 1)
-              gs = re.sub(
+          if 'super-ayi-upload.jks' not in t:
+              t = t.replace('buildTypes {', signing_block + '\n    buildTypes {', 1)
+              t = re.sub(
                   r'(buildTypes\s*\{\s*release\s*\{)',
                   r'\1\n            signingConfig signingConfigs.release',
-                  gs,
+                  t,
                   count=1
               )
-          open(gpath, 'w', encoding='utf-8').write(gs)
-          print('UPDATED BUILD.GRADLE:', re.findall(r'version(?:Code|Name)[^\n]*', gs))
-          PY
+          bg.write_text(t, encoding='utf-8')
+          EOF
 
-      - name: Debug APK derle
-        working-directory: android
+      - name: Build Signed AAB and Debug APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew bundleRelease assembleDebug
 
-      - name: Imzali Release AAB derle (Google Play)
-        working-directory: android
-        run: ./gradlew bundleRelease
-
-      - name: APK yukle
+      - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: super-ayi-macerasi-3d-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: super-ayi-v1.9-aab
+          path: android/app/build/outputs/bundle/release/*.aab
 
-      - name: Google Play AAB yukle
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: super-ayi-macerasi-3d-aab
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          name: super-ayi-v1.9-apk
+          path: android/app/build/outputs/apk/debug/*.apk
