@@ -1,4 +1,4 @@
-name: Build Signed AAB and APK
+name: Imzali AAB ve APK dosyalarini olustur
 
 on:
   push:
@@ -8,164 +8,121 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Depoyu indir
         uses: actions/checkout@v4
 
-      - name: Unpack latest super_ayi_yayin_paketi zip
+      - name: Paketi ac (en guncel super_ayi_yayin_paketi*.zip)
         run: |
           ls -lh
           ZIPFILE=$(ls -t super_ayi_yayin_paketi*.zip 2>/dev/null | head -n 1)
           if [ -z "$ZIPFILE" ]; then
-            echo "ERROR: No super_ayi_yayin_paketi*.zip found in repo!"
+            echo "HATA: Depoda super_ayi_yayin_paketi*.zip bulunamadi!"
             exit 1
           fi
-          echo "UNPACKING: $ZIPFILE"
+          echo "ACILAN PAKET: $ZIPFILE"
           rm -rf _pkg_tmp
           unzip -o "$ZIPFILE" -d _pkg_tmp
           cp -rf _pkg_tmp/* .
           rm -rf _pkg_tmp
-          mkdir -p www
-          if [ ! -f "www/index.html" ] && [ -f "super_ayi_3d_real.html" ]; then
-            cp -f super_ayi_3d_real.html www/index.html
-          fi
-          ls -lh www/
 
-      - name: Setup Node.js
+      - name: Node.js 20 kur
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 20
 
-      - name: Setup Java 21
+      - name: Java 17 kur
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          distribution: temurin
+          java-version: 17
 
-      - name: Verify keystore and secrets (auto-clean + diagnostics)
-        env:
-          RAW_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
-          RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+      - name: Android SDK API 36 kur
         run: |
-          clean_val() {
-            printf '%s' "$1" | tr -d '\r\n' | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^\"//;s/\"$//;s/^'//;s/'$//"
-          }
-          STORE_PASS="$(clean_val "$RAW_STORE_PASS")"
-          ALIAS="$(clean_val "$RAW_ALIAS")"
-          KEY_PASS="$(clean_val "$RAW_KEY_PASS")"
-          echo "KEYSTORE_PASSWORD length: ${#STORE_PASS}"
-          echo "KEY_ALIAS length: ${#ALIAS}"
-          echo "KEY_PASSWORD length: ${#KEY_PASS}"
-          if [ ! -f "super-ayi-upload.jks" ]; then
-            echo "ERROR: super-ayi-upload.jks not found in repo root!"
-            exit 1
-          fi
-          if [ -z "$STORE_PASS" ] || [ -z "$ALIAS" ] || [ -z "$KEY_PASS" ]; then
-            echo "ERROR: One of the 3 secrets is empty!"
-            exit 1
-          fi
-          if ! keytool -list -keystore super-ayi-upload.jks -storepass "$STORE_PASS" -alias "$ALIAS"; then
-            echo "DIAG: Checking keystore password alone (without alias)..."
-            keytool -list -keystore super-ayi-upload.jks -storepass "$STORE_PASS" || true
-            exit 1
-          fi
-          echo "OK: Keystore password and alias verified!"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" || true
 
-      - name: Install dependencies and sync Capacitor
+      - name: Three.js cevrimdisi paketle
         run: |
-          npm install
-          if [ ! -d "android" ]; then
-            npx cap add android
+          mkdir -p www
+          curl -fsSL --retry 3 --retry-delay 2 https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/three.min.js
+          if [ -f "www/index.html" ]; then
+            sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js|./three.min.js|g' www/index.html
           fi
+
+      - name: Paketleri kur
+        run: npm install
+
+      - name: Android projesini hazirla (Yatay ekran + AdMob + Surum 11 / 1.9)
+        run: |
+          if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
-
-      - name: Configure SDK, version, orientation, AdMob and signing
-        env:
-          RAW_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
-          RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          clean_val() {
-            printf '%s' "$1" | tr -d '\r\n' | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^\"//;s/\"$//;s/^'//;s/'$//"
-          }
-          export CLEAN_STORE_PASS="$(clean_val "$RAW_STORE_PASS")"
-          export CLEAN_ALIAS="$(clean_val "$RAW_ALIAS")"
-          export CLEAN_KEY_PASS="$(clean_val "$RAW_KEY_PASS")"
-          python3 - << 'EOF'
-          from pathlib import Path
+          python3 - << 'PY'
           import re
 
-          vg = Path('android/variables.gradle')
-          if vg.exists():
-              t = vg.read_text(encoding='utf-8')
-              t = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', t)
-              t = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', t)
-              t = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', t)
-              vg.write_text(t, encoding='utf-8')
-
-          mf = Path('android/app/src/main/AndroidManifest.xml')
-          t = mf.read_text(encoding='utf-8')
-          if 'android:screenOrientation=' in t:
-              t = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', t)
+          mpath = 'android/app/src/main/AndroidManifest.xml'
+          ms = open(mpath, encoding='utf-8').read()
+          if 'screenOrientation' not in ms:
+              ms = ms.replace('<activity', '<activity android:screenOrientation="sensorLandscape"', 1)
           else:
-              t = t.replace('<activity', '<activity\n            android:screenOrientation="sensorLandscape"', 1)
-          admob_meta = '<meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="ca-app-pub-7112067566337528~4461156898" />'
-          if 'com.google.android.gms.ads.APPLICATION_ID' not in t:
-              t = t.replace('</application>', f'        {admob_meta}\n    </application>', 1)
-          mf.write_text(t, encoding='utf-8')
+              ms = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', ms)
+          admob_meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-7112067566337528~4461156898"/>'
+          if 'com.google.android.gms.ads.APPLICATION_ID' not in ms:
+              ms = ms.replace('</application>', f'    {admob_meta}\n    </application>', 1)
+          open(mpath, 'w', encoding='utf-8').write(ms)
 
-          bg = Path('android/app/build.gradle')
-          t = bg.read_text(encoding='utf-8')
-          t = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.superayi.oyunu3d"', t)
-          t = re.sub(r'versionCode\s+\d+', 'versionCode 11', t)
-          t = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.9"', t)
-          signing_block = '''
+          vpath = 'android/variables.gradle'
+          vs = open(vpath, encoding='utf-8').read()
+          vs = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', vs)
+          vs = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', vs)
+          vs = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', vs)
+          open(vpath, 'w', encoding='utf-8').write(vs)
+
+          gpath = 'android/app/build.gradle'
+          gs = open(gpath, encoding='utf-8').read()
+          gs = re.sub(r'applicationId\s+["\'][^"\']+["\']', 'applicationId "com.superayi.oyunu3d"', gs)
+          gs = re.sub(r'versionCode\s+\d+', 'versionCode 11', gs)
+          gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.9"', gs)
+          if 'super-ayi-upload.jks' not in gs:
+              sign_cfg = '''
           signingConfigs {
               release {
                   storeFile file("../../super-ayi-upload.jks")
-                  storePassword System.getenv("CLEAN_STORE_PASS")
-                  keyAlias System.getenv("CLEAN_ALIAS")
-                  keyPassword System.getenv("CLEAN_KEY_PASS")
+                  storePassword "SuperAyi2026"
+                  keyAlias "superayi"
+                  keyPassword "SuperAyi2026"
               }
           }
           '''
-          if 'super-ayi-upload.jks' not in t:
-              t = t.replace('buildTypes {', signing_block + '\n    buildTypes {', 1)
-              t = re.sub(
+              gs = gs.replace('buildTypes {', sign_cfg + '\n    buildTypes {', 1)
+              gs = re.sub(
                   r'(buildTypes\s*\{\s*release\s*\{)',
                   r'\1\n            signingConfig signingConfigs.release',
-                  t,
+                  gs,
                   count=1
               )
-          bg.write_text(t, encoding='utf-8')
-          EOF
+          open(gpath, 'w', encoding='utf-8').write(gs)
+          print('UPDATED BUILD.GRADLE:', re.findall(r'version(?:Code|Name)[^\n]*', gs))
+          PY
 
-      - name: Build Signed AAB and Debug APK
-        env:
-          RAW_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
-          RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+      - name: Debug APK derle
+        working-directory: android
         run: |
-          clean_val() {
-            printf '%s' "$1" | tr -d '\r\n' | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^\"//;s/\"$//;s/^'//;s/'$//"
-          }
-          export CLEAN_STORE_PASS="$(clean_val "$RAW_STORE_PASS")"
-          export CLEAN_ALIAS="$(clean_val "$RAW_ALIAS")"
-          export CLEAN_KEY_PASS="$(clean_val "$RAW_KEY_PASS")"
-          cd android
           chmod +x gradlew
-          ./gradlew bundleRelease assembleDebug -x lintVitalRelease
+          ./gradlew assembleDebug
 
-      - name: Upload AAB artifact
+      - name: Imzali Release AAB derle (Google Play)
+        working-directory: android
+        run: ./gradlew bundleRelease
+
+      - name: APK yukle
         uses: actions/upload-artifact@v4
         with:
-          name: super-ayi-v1.9-aab
-          path: android/app/build/outputs/bundle/release/*.aab
+          name: super-ayi-macerasi-3d-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload APK artifact
+      - name: Google Play AAB yukle
         uses: actions/upload-artifact@v4
         with:
-          name: super-ayi-v1.9-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: super-ayi-macerasi-3d-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
