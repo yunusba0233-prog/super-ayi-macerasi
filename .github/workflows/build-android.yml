@@ -43,6 +43,27 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Verify keystore and secrets (fast check)
+        env:
+          RAW_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          STORE_PASS="$(printf '%s' "$RAW_STORE_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          ALIAS="$(printf '%s' "$RAW_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          KEY_PASS="$(printf '%s' "$RAW_KEY_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ ! -f "super-ayi-upload.jks" ]; then
+            echo "ERROR: super-ayi-upload.jks not found in repo root!"
+            exit 1
+          fi
+          if [ -z "$STORE_PASS" ] || [ -z "$ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "ERROR: One of KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD is empty!"
+            exit 1
+          fi
+          echo "Checking super-ayi-upload.jks with keytool..."
+          keytool -list -keystore super-ayi-upload.jks -storepass "$STORE_PASS" -alias "$ALIAS" > /dev/null
+          echo "OK: Keystore password and alias verified!"
+
       - name: Install dependencies and sync Capacitor
         run: |
           npm install
@@ -53,18 +74,13 @@ jobs:
 
       - name: Configure SDK, version, orientation, AdMob and signing
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RAW_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f "super-ayi-upload.jks" ]; then
-            echo "ERROR: super-ayi-upload.jks not found in repo root!"
-            exit 1
-          fi
-          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "ERROR: Missing GitHub Secrets! Check KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD in Settings -> Secrets -> Actions."
-            exit 1
-          fi
+          export CLEAN_STORE_PASS="$(printf '%s' "$RAW_STORE_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          export CLEAN_ALIAS="$(printf '%s' "$RAW_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          export CLEAN_KEY_PASS="$(printf '%s' "$RAW_KEY_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           python3 - << 'EOF'
           from pathlib import Path
           import re
@@ -97,9 +113,9 @@ jobs:
           signingConfigs {
               release {
                   storeFile file("../../super-ayi-upload.jks")
-                  storePassword System.getenv("KEYSTORE_PASSWORD")
-                  keyAlias System.getenv("KEY_ALIAS")
-                  keyPassword System.getenv("KEY_PASSWORD")
+                  storePassword System.getenv("CLEAN_STORE_PASS")
+                  keyAlias System.getenv("CLEAN_ALIAS")
+                  keyPassword System.getenv("CLEAN_KEY_PASS")
               }
           }
           '''
@@ -116,10 +132,13 @@ jobs:
 
       - name: Build Signed AAB and Debug APK
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RAW_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
+          export CLEAN_STORE_PASS="$(printf '%s' "$RAW_STORE_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          export CLEAN_ALIAS="$(printf '%s' "$RAW_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          export CLEAN_KEY_PASS="$(printf '%s' "$RAW_KEY_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           cd android
           chmod +x gradlew
           ./gradlew bundleRelease assembleDebug -x lintVitalRelease
