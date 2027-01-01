@@ -53,7 +53,7 @@ jobs:
       - name: Paketleri kur
         run: npm install
 
-      - name: Android projesini hazirla (Yatay ekran + AdMob + Surum 13 / 1.9.1)
+      - name: Android projesini hazirla (Yatay ekran + AdMob + Surum 14 / 1.9.2)
         run: |
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
@@ -81,8 +81,8 @@ jobs:
           gpath = 'android/app/build.gradle'
           gs = open(gpath, encoding='utf-8').read()
           gs = re.sub(r'applicationId\s+["\'][^"\']+["\']', 'applicationId "com.superayi.oyunu3d"', gs)
-          gs = re.sub(r'versionCode\s+\d+', 'versionCode 13', gs)
-          gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.9.1"', gs)
+          gs = re.sub(r'versionCode\s+\d+', 'versionCode 14', gs)
+          gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName "1.9.2"', gs)
           if 'super-ayi-upload.jks' not in gs:
               sign_cfg = '''
           signingConfigs {
