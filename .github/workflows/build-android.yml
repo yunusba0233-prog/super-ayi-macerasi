@@ -46,6 +46,7 @@ jobs:
         run: |
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+          python3 -m pip install --break-system-packages --quiet pillow || python3 -m pip install --quiet pillow
 
           python3 - << 'PY'
           import os, re
