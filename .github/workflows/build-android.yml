@@ -53,13 +53,16 @@ jobs:
       - name: Paketleri kur
         run: npm install
 
-      - name: Android projesini hazirla (Yatay ekran + AdMob + Surum 15 / 2.0)
+      - name: Android projesini hazirla (Yatay ekran + Ikon + AdMob + Surum 16 / 2.1)
         run: |
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+          python3 -m pip install --quiet pillow || true
           python3 - << 'PY'
           import re
+          from pathlib import Path
 
+          # 1. AndroidManifest.xml (sensorLandscape + AdMob)
           mpath = 'android/app/src/main/AndroidManifest.xml'
           ms = open(mpath, encoding='utf-8').read()
           if 'screenOrientation' not in ms:
@@ -71,6 +74,7 @@ jobs:
               ms = ms.replace('</application>', f'    {admob_meta}\n    </application>', 1)
           open(mpath, 'w', encoding='utf-8').write(ms)
 
+          # 2. variables.gradle
           vpath = 'android/variables.gradle'
           vs = open(vpath, encoding='utf-8').read()
           vs = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', vs)
@@ -78,11 +82,40 @@ jobs:
           vs = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', vs)
           open(vpath, 'w', encoding='utf-8').write(vs)
 
+          # 3. Launcher icon replacement (replace default Capacitor icon with bear icon!)
+          src_icon = Path('store_listing/icon_1024x1024.png')
+          if not src_icon.exists():
+              src_icon = Path('store_listing/icon_512x512.png')
+          if src_icon.exists():
+              from PIL import Image
+              res_dir = Path('android/app/src/main/res')
+              anydpi = res_dir / 'mipmap-anydpi-v26'
+              if anydpi.exists():
+                  for xmlf in anydpi.glob('*.xml'):
+                      xmlf.unlink()
+              img = Image.open(src_icon).convert('RGBA')
+              sizes = {
+                  'mipmap-mdpi': 48,
+                  'mipmap-hdpi': 72,
+                  'mipmap-xhdpi': 96,
+                  'mipmap-xxhdpi': 144,
+                  'mipmap-xxxhdpi': 192,
+              }
+              for folder, sz in sizes.items():
+                  d = res_dir / folder
+                  d.mkdir(parents=True, exist_ok=True)
+                  resized = img.resize((sz, sz), Image.LANCZOS)
+                  resized.save(d / 'ic_launcher.png')
+                  resized.save(d / 'ic_launcher_round.png')
+                  resized.save(d / 'ic_launcher_foreground.png')
+              print('UPDATED LAUNCHER ICONS FROM:', src_icon)
+
+          # 4. build.gradle
           gpath = 'android/app/build.gradle'
           gs = open(gpath, encoding='utf-8').read()
           gs = re.sub(r'applicationId\s+["\'][^"\']+["\']', 'applicationId "com.superayi.oyunu3d"', gs)
-          gs = re.sub(r'versionCode\s+\d+', 'versionCode 15', gs)
-          gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName "2.0"', gs)
+          gs = re.sub(r'versionCode\s+\d+', 'versionCode 16', gs)
+          gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName "2.1"', gs)
           if 'super-ayi-upload.jks' not in gs:
               sign_cfg = '''
           signingConfigs {
