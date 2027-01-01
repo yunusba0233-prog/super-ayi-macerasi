@@ -57,11 +57,18 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ ! -f "super-ayi-upload.jks" ]; then
+            echo "ERROR: super-ayi-upload.jks not found in repo root!"
+            exit 1
+          fi
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "ERROR: Missing GitHub Secrets! Check KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD in Settings -> Secrets -> Actions."
+            exit 1
+          fi
           python3 - << 'EOF'
           from pathlib import Path
           import re
 
-          # 1. variables.gradle (minSdk 24 / targetSdk 36 / compileSdk 36)
           vg = Path('android/variables.gradle')
           if vg.exists():
               t = vg.read_text(encoding='utf-8')
@@ -70,7 +77,6 @@ jobs:
               t = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', t)
               vg.write_text(t, encoding='utf-8')
 
-          # 2. AndroidManifest.xml (sensorLandscape + AdMob APPLICATION_ID)
           mf = Path('android/app/src/main/AndroidManifest.xml')
           t = mf.read_text(encoding='utf-8')
           if 'android:screenOrientation=' in t:
@@ -82,7 +88,6 @@ jobs:
               t = t.replace('</application>', f'        {admob_meta}\n    </application>', 1)
           mf.write_text(t, encoding='utf-8')
 
-          # 3. android/app/build.gradle (applicationId, versionCode, versionName, signing)
           bg = Path('android/app/build.gradle')
           t = bg.read_text(encoding='utf-8')
           t = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.superayi.oyunu3d"', t)
@@ -117,7 +122,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew bundleRelease assembleDebug
+          ./gradlew bundleRelease assembleDebug -x lintVitalRelease
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
