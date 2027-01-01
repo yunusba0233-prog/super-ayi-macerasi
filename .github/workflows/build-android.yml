@@ -43,25 +43,34 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Verify keystore and secrets (fast check)
+      - name: Verify keystore and secrets (auto-clean + diagnostics)
         env:
           RAW_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
           RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
           RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          STORE_PASS="$(printf '%s' "$RAW_STORE_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          ALIAS="$(printf '%s' "$RAW_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          KEY_PASS="$(printf '%s' "$RAW_KEY_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          clean_val() {
+            printf '%s' "$1" | tr -d '\r\n' | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^\"//;s/\"$//;s/^'//;s/'$//"
+          }
+          STORE_PASS="$(clean_val "$RAW_STORE_PASS")"
+          ALIAS="$(clean_val "$RAW_ALIAS")"
+          KEY_PASS="$(clean_val "$RAW_KEY_PASS")"
+          echo "KEYSTORE_PASSWORD length: ${#STORE_PASS}"
+          echo "KEY_ALIAS length: ${#ALIAS}"
+          echo "KEY_PASSWORD length: ${#KEY_PASS}"
           if [ ! -f "super-ayi-upload.jks" ]; then
             echo "ERROR: super-ayi-upload.jks not found in repo root!"
             exit 1
           fi
           if [ -z "$STORE_PASS" ] || [ -z "$ALIAS" ] || [ -z "$KEY_PASS" ]; then
-            echo "ERROR: One of KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD is empty!"
+            echo "ERROR: One of the 3 secrets is empty!"
             exit 1
           fi
-          echo "Checking super-ayi-upload.jks with keytool..."
-          keytool -list -keystore super-ayi-upload.jks -storepass "$STORE_PASS" -alias "$ALIAS" > /dev/null
+          if ! keytool -list -keystore super-ayi-upload.jks -storepass "$STORE_PASS" -alias "$ALIAS"; then
+            echo "DIAG: Checking keystore password alone (without alias)..."
+            keytool -list -keystore super-ayi-upload.jks -storepass "$STORE_PASS" || true
+            exit 1
+          fi
           echo "OK: Keystore password and alias verified!"
 
       - name: Install dependencies and sync Capacitor
@@ -78,9 +87,12 @@ jobs:
           RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
           RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          export CLEAN_STORE_PASS="$(printf '%s' "$RAW_STORE_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          export CLEAN_ALIAS="$(printf '%s' "$RAW_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          export CLEAN_KEY_PASS="$(printf '%s' "$RAW_KEY_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          clean_val() {
+            printf '%s' "$1" | tr -d '\r\n' | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^\"//;s/\"$//;s/^'//;s/'$//"
+          }
+          export CLEAN_STORE_PASS="$(clean_val "$RAW_STORE_PASS")"
+          export CLEAN_ALIAS="$(clean_val "$RAW_ALIAS")"
+          export CLEAN_KEY_PASS="$(clean_val "$RAW_KEY_PASS")"
           python3 - << 'EOF'
           from pathlib import Path
           import re
@@ -136,9 +148,12 @@ jobs:
           RAW_ALIAS: ${{ secrets.KEY_ALIAS }}
           RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          export CLEAN_STORE_PASS="$(printf '%s' "$RAW_STORE_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          export CLEAN_ALIAS="$(printf '%s' "$RAW_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          export CLEAN_KEY_PASS="$(printf '%s' "$RAW_KEY_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          clean_val() {
+            printf '%s' "$1" | tr -d '\r\n' | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^\"//;s/\"$//;s/^'//;s/'$//"
+          }
+          export CLEAN_STORE_PASS="$(clean_val "$RAW_STORE_PASS")"
+          export CLEAN_ALIAS="$(clean_val "$RAW_ALIAS")"
+          export CLEAN_KEY_PASS="$(clean_val "$RAW_KEY_PASS")"
           cd android
           chmod +x gradlew
           ./gradlew bundleRelease assembleDebug -x lintVitalRelease
